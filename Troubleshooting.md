@@ -117,6 +117,16 @@ then reads `checksum source: pinned by lock file <path>`. Verify the artifact, t
 | `symlink path must not equal its target` | A symlink's `path` and `target` name the same file. Creating the link would delete the executable it should expose. Give the link its own name. |
 | `installDir must not be nested inside tool 'X' installDir` / `installDir must not contain the installDir of tool 'X'` | Two tools share an install directory, or one sits inside the other. Installing one would replace the other, so this fails even when `--only` or `--skip` leaves X out. Give each tool its own directory. |
 | `archive source must not be current directory` / `archive target must not be current directory` | A `files` mapping uses `.` as its `from:` or `to:`. Only a `directories` mapping may: `from: "."` is the whole archive, `to: "."` the install directory. |
+| `zip end of central directory record not found` / `malformed zip central directory` | The file is not a zip, is damaged or truncated, or has so much appended after it that its end record is no longer within the last 64 KiB. Check the checksum and download it again. |
+| `multi-disk zip archives are not supported` | The zip is one part of a split archive. Download the single-file release instead. |
+| `invalid tar entry mode` | A file member's mode field in the tar is not an octal number. The archive is damaged or was written by a broken tool. |
+
+**A helper fails with `permission denied`** — a binstaller older than the release that keeps
+archive execute bits installed unlisted helpers (Go's `pkg/tool/<os>_<arch>/compile`, for example)
+without them. The first `apply` after upgrading reinstalls every tool whose `.binstaller-checksum`
+lacks the install spec (see State and resume below), which restores those bits. A tool whose
+install directory has neither `.binstaller-version` nor `.binstaller-checksum` can still be skipped
+from saved state and keep the old modes: reinstall it once with `binstaller apply --force-installed`.
 
 **Debugging a `from:` mismatch** — list the archive's real member names:
 
@@ -148,6 +158,17 @@ the `.binstaller-version` / `.binstaller-checksum` files stored in each install 
 the feature, not a bug. Use `--reset-state` to ignore incompatible or stale state files, and use
 `--force-installed` when you want to bypass on-disk version/checksum checks and reinstall every
 selected tool.
+
+A tool is reinstalled, not skipped, when its install spec changed: the download URL, archive type
+or mappings, executables or their modes, `createDirectories`, or local symlinks. Fixing a wrong
+`download.url` therefore takes effect on the next `apply` without `--force-installed`.
+
+Every tool reinstalling once on the first `apply` after upgrading binstaller is expected: older
+releases did not record the install spec in `.binstaller-checksum`. That run needs network access.
+Offline, the first tool in manifest order fails its download and the run stops there and exits
+failed, while existing installs stay untouched. Run one online `apply`, or `--skip` the tools that
+cannot be reached: with the default policy they show up one per run, and with
+`spec.policy.continueOnError: true` all in one run. Tools with sudo symlinks ask for sudo once.
 
 ---
 

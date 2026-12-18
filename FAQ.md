@@ -151,6 +151,17 @@ installed tool directory also stores `.binstaller-version` and a `sha256sum`-com
 `--reset-state`. Pass `--force-installed` to bypass both state and on-disk metadata checks and
 reinstall every selected tool, replacing each previous install directory atomically.
 
+A tool counts as unchanged only while its install spec is unchanged too: editing its download URL,
+archive type or mappings, executables or their modes, `createDirectories`, or local symlinks
+reinstalls it, even when the version and checksum stay the same. Sudo symlinks live outside the
+install directory and are checked directly instead.
+
+After upgrading from a release that did not record the install spec, every tool is reinstalled once
+on the next `apply`. That run needs network access. Offline, the first tool in manifest order fails
+its download and the run stops there and exits failed; later tools are cancelled unless
+`spec.policy.continueOnError` is `true`. Existing installs stay untouched. Tools with sudo symlinks
+ask for sudo once.
+
 ---
 
 ### 🧩 Can one profile cover a whole team?
